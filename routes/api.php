@@ -18,6 +18,7 @@ Route::prefix('v1')->group(function (): void {
 
     Route::middleware(AuthenticateApiToken::class)->group(function (): void {
         Route::get('auth/me', [AuthController::class, 'me']);
+        Route::delete('auth/me', [AuthController::class, 'destroy']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
 
         Route::get('calendar/convert', [CalendarController::class, 'convert']);

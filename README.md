@@ -120,6 +120,27 @@ POST /api/v1/auth/logout
 
 All saved notes, events, holiday events, and work schedule records are scoped to the authenticated user.
 
+### Delete Account
+
+```http
+DELETE /api/v1/auth/me
+```
+
+Permanently deletes the signed-in account: the user row, every API token, and all of the
+user's notes, events, holiday events, work schedule settings, cycles, days and shift
+templates, plus the schedule entries the user created. Schedule entries that other people
+assigned to the user stay, without an assignee, and other people's roster days that used
+one of the user's shift templates stay, without the shift. Answers `204 No Content`.
+
+The Khmer Calendar Android app calls this from **Profile → Delete account** (a Google Play
+requirement for apps with accounts).
+
+```bash
+curl -X DELETE "http://127.0.0.1:8000/api/v1/auth/me" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer <token>"
+```
+
 ## Calendar Endpoints
 
 ### Convert One Date
