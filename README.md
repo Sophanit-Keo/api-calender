@@ -84,6 +84,7 @@ php artisan test
 - App timezone defaults to `Asia/Phnom_Penh`.
 - Validation errors return HTTP `422`.
 - Missing or invalid tokens return HTTP `401`.
+- The team roster and schedule board endpoints are for [dashboard admins](#dashboard-admins) only; anyone else gets HTTP `403`.
 - Delete endpoints return HTTP `204`.
 
 ## Authentication
@@ -429,6 +430,8 @@ The work schedule matches the Khmer Calendar Android app model:
 - Each assignment is a shift template `code`, shift template `id`, or `null` for a day off.
 - Overnight shifts are supported.
 - Back-to-back shifts with no rest are marked as `blocked` in materialized day output.
+- Each person reads and changes their own schedule. Only [dashboard admins](#dashboard-admins) can pass
+  another person's `user_id`; for anyone else that answers HTTP `403`.
 
 ### Get Settings And Shift Templates
 
@@ -572,6 +575,39 @@ Example:
 curl "http://127.0.0.1:8000/api/v1/work-schedule/days?from=2026-06-26&to=2026-06-30"
 ```
 
+## Dashboard Admins
+
+The web dashboard's schedule board and team roster show and change everyone's names, emails,
+staff details and shifts, so only dashboard admins can use them. Anyone else gets HTTP `403`
+from these endpoints:
+
+- `/api/v1/schedules` and everything under it (`summary`, `users`, `export`, `import`, one entry)
+- `/api/v1/work-schedule/today`
+- `/api/v1/work-schedule/roster` and everything under it (`export`, `import`, `cell`, `staff/{user}`)
+
+Everyone can still read and change their own notes, events, holiday events and work schedule,
+which is all the Khmer Calendar app uses.
+
+Nobody is an admin until you make them one, and signing up never does. Sign up first (in the
+app or on the dashboard), then run these with the production database settings in `.env`:
+
+```bash
+php artisan migrate --force                        # adds users.is_admin (only needed once)
+php artisan user:admin you@example.com             # make an account an admin
+php artisan user:admin you@example.com --revoke    # take it away again
+```
+
+If you manage the database from a SQL console instead, the same thing is:
+
+```sql
+ALTER TABLE users ADD COLUMN is_admin TINYINT(1) NOT NULL DEFAULT 0;
+UPDATE users SET is_admin = 1 WHERE email = 'you@example.com';
+```
+
+The migration checks for the column first, so a later `php artisan migrate` will not fail after
+adding it by hand. `GET /api/v1/auth/me` includes `is_admin`, so a client can tell whether to
+show the team views.
+
 ## Example Calendar Workflow
 
 1. Create a note:
@@ -612,6 +648,7 @@ curl "http://127.0.0.1:8000/api/v1/calendar/day?date=2026-06-27"
 
 ```bash
 php artisan migrate
+php artisan user:admin you@example.com
 php artisan route:list --path=api/v1
 php artisan test
 php artisan serve

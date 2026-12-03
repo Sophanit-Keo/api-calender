@@ -103,9 +103,9 @@ it('keeps each user default work schedule separate until another user opts in vi
         ->assertJsonMissing(['name' => 'User A Shift']);
 });
 
-it('lets any user view and edit another user work schedule via user_id', function (): void {
+it('lets an admin view and edit another user work schedule via user_id', function (): void {
     $userA = User::factory()->create();
-    $userB = User::factory()->create();
+    $userB = User::factory()->admin()->create();
 
     $this->withHeaders(authHeaders($userA))
         ->putJson('/api/v1/work-schedule/settings', [
@@ -114,7 +114,7 @@ it('lets any user view and edit another user work schedule via user_id', functio
             ],
         ])->assertOk();
 
-    // User B reads and edits User A's work schedule by targeting user_id.
+    // User B, an admin, reads and edits User A's work schedule by targeting user_id.
     $this->withHeaders(authHeaders($userB))
         ->getJson("/api/v1/work-schedule/settings?user_id={$userA->id}")
         ->assertOk()
@@ -157,7 +157,7 @@ it('returns every user as a roster row with shared global shift codes', function
     $userB = User::factory()->create(['name' => 'Beta', 'staff_id' => 'AKM002']);
     $dayShift = WorkShiftTemplate::query()->whereNull('user_id')->where('code', '8')->firstOrFail();
 
-    $this->withHeaders(authHeaders())
+    $this->withHeaders(adminHeaders())
         ->putJson('/api/v1/work-schedule/roster/cell', [
             'user_id' => $userA->id,
             'work_date' => '2026-07-10',
@@ -165,7 +165,7 @@ it('returns every user as a roster row with shared global shift codes', function
         ])->assertOk()
         ->assertJsonPath('data.code', '8');
 
-    $response = $this->withHeaders(authHeaders())
+    $response = $this->withHeaders(adminHeaders())
         ->getJson('/api/v1/work-schedule/roster?from=2026-07-10&to=2026-07-16')
         ->assertOk();
 
@@ -188,7 +188,7 @@ it('surfaces a per-user cycle shift in the roster grid even though it is absent 
 
     $personalDay = WorkShiftTemplate::query()->where('user_id', $staff->id)->where('code', '12')->firstOrFail();
 
-    $response = $this->withHeaders(authHeaders())
+    $response = $this->withHeaders(adminHeaders())
         ->getJson('/api/v1/work-schedule/roster?from=2026-06-26&to=2026-07-02')
         ->assertOk();
 
@@ -197,10 +197,10 @@ it('surfaces a per-user cycle shift in the roster grid even though it is absent 
     expect(collect($response->json('data.codes'))->pluck('id'))->not->toContain($personalDay->id);
 });
 
-it('lets any authenticated user edit any other user roster cell and clear a range', function (): void {
+it('lets an admin edit any other user roster cell and clear a range', function (): void {
     $this->seed(GlobalShiftTemplateSeeder::class);
     $owner = User::factory()->create();
-    $otherUser = User::factory()->create();
+    $otherUser = User::factory()->admin()->create();
     $leave = WorkShiftTemplate::query()->whereNull('user_id')->where('code', 'AL')->firstOrFail();
 
     $this->withHeaders(authHeaders($otherUser))
@@ -232,7 +232,7 @@ it('shows roster grid assignments on the personal calendar shift overlay', funct
     $owner = User::factory()->create();
     $shift = WorkShiftTemplate::query()->whereNull('user_id')->where('code', '8N')->firstOrFail();
 
-    $this->withHeaders(authHeaders())
+    $this->withHeaders(adminHeaders())
         ->putJson('/api/v1/work-schedule/roster/cell', [
             'user_id' => $owner->id,
             'work_date' => '2026-07-14',
@@ -246,7 +246,7 @@ it('shows roster grid assignments on the personal calendar shift overlay', funct
 });
 
 it('defaults the roster to the current 26th-anchored cycle split into 4 weeks', function (): void {
-    $this->withHeaders(authHeaders())
+    $this->withHeaders(adminHeaders())
         ->getJson('/api/v1/work-schedule/roster?date=2026-07-10')
         ->assertOk()
         ->assertJsonPath('data.from', '2026-06-26')
@@ -260,7 +260,7 @@ it('defaults the roster to the current 26th-anchored cycle split into 4 weeks', 
 it('lets an admin edit staff id, position, and group inline from the roster', function (): void {
     $staff = User::factory()->create(['staff_id' => 'OLD001', 'position' => 'Nurse']);
 
-    $this->withHeaders(authHeaders())
+    $this->withHeaders(adminHeaders())
         ->putJson("/api/v1/work-schedule/roster/staff/{$staff->id}", [
             'staff_id' => 'NEW001',
             'position' => 'Senior Nurse',
@@ -277,7 +277,7 @@ it('lets an admin edit staff id, position, and group inline from the roster', fu
         'group' => 'ICU',
     ]);
 
-    $response = $this->withHeaders(authHeaders())
+    $response = $this->withHeaders(adminHeaders())
         ->getJson('/api/v1/work-schedule/roster?date=2026-07-10')
         ->assertOk();
 
@@ -293,7 +293,7 @@ it('groups everyone working on a given day for the "who is working today" endpoi
     $dayShift = WorkShiftTemplate::query()->whereNull('user_id')->where('code', '8')->firstOrFail();
     $nightShift = WorkShiftTemplate::query()->whereNull('user_id')->where('code', '8N')->firstOrFail();
 
-    $headers = authHeaders();
+    $headers = adminHeaders();
     foreach ([[$userA, $dayShift], [$userB, $dayShift], [$userC, $nightShift]] as [$user, $shift]) {
         $this->withHeaders($headers)->putJson('/api/v1/work-schedule/roster/cell', [
             'user_id' => $user->id,
@@ -320,7 +320,7 @@ it('exports the roster as csv and imports it back, overwriting existing cells', 
     $staff = User::factory()->create(['staff_id' => 'AKM010', 'name' => 'Import Target', 'group' => 'Ward A']);
     $dayShift = WorkShiftTemplate::query()->whereNull('user_id')->where('code', '8')->firstOrFail();
     $leave = WorkShiftTemplate::query()->whereNull('user_id')->where('code', 'AL')->firstOrFail();
-    $headers = authHeaders(User::factory()->create(['staff_id' => 'ADMIN001']));
+    $headers = authHeaders(User::factory()->admin()->create(['staff_id' => 'ADMIN001']));
 
     $this->withHeaders($headers)->putJson('/api/v1/work-schedule/roster/cell', [
         'user_id' => $staff->id,

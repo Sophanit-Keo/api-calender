@@ -17,7 +17,7 @@ it('serves the schedule dashboard', function (): void {
 });
 
 it('creates filters updates and deletes schedule entries', function (): void {
-    $owner = User::factory()->create();
+    $owner = User::factory()->admin()->create();
     $assignee = User::factory()->create(['name' => 'Assigned Teammate']);
     $headers = authHeaders($owner);
 
@@ -56,10 +56,10 @@ it('creates filters updates and deletes schedule entries', function (): void {
     $this->assertDatabaseMissing('schedule_entries', ['id' => $id]);
 });
 
-it('shares every schedule across every user', function (): void {
-    $owner = User::factory()->create();
+it('shares every schedule between dashboard admins', function (): void {
+    $owner = User::factory()->admin()->create();
+    $otherAdmin = User::factory()->admin()->create();
     $assignee = User::factory()->create();
-    $outsider = User::factory()->create();
     $entry = ScheduleEntry::query()->create([
         'owner_id' => $owner->id,
         'assignee_id' => $assignee->id,
@@ -68,42 +68,56 @@ it('shares every schedule across every user', function (): void {
         'priority' => 'medium',
         'status' => 'scheduled',
     ]);
+    $headers = authHeaders($otherAdmin);
 
-    $this->withHeaders(authHeaders($assignee))
+    $this->withHeaders($headers)
         ->getJson('/api/v1/schedules')
         ->assertOk()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.id', $entry->id);
 
-    $this->withHeaders(authHeaders($assignee))
-        ->patchJson("/api/v1/schedules/{$entry->id}", ['status' => 'completed'])
-        ->assertOk()
-        ->assertJsonPath('data.status', 'completed');
-
-    $this->withHeaders(authHeaders($outsider))
+    $this->withHeaders($headers)
         ->getJson("/api/v1/schedules/{$entry->id}")
         ->assertOk()
         ->assertJsonPath('data.id', $entry->id)
         ->assertJsonPath('data.can_edit', true);
 
-    $this->withHeaders(authHeaders($outsider))
-        ->getJson('/api/v1/schedules')
-        ->assertOk()
-        ->assertJsonCount(1, 'data');
-
-    $this->withHeaders(authHeaders($outsider))
+    $this->withHeaders($headers)
         ->patchJson("/api/v1/schedules/{$entry->id}", ['status' => 'in_progress'])
         ->assertOk()
         ->assertJsonPath('data.status', 'in_progress');
 
-    $this->withHeaders(authHeaders($outsider))
+    $this->withHeaders($headers)
         ->deleteJson("/api/v1/schedules/{$entry->id}")
         ->assertNoContent();
 });
 
+it('keeps the schedule board from people who are not admins, even the assignee', function (): void {
+    $owner = User::factory()->admin()->create();
+    $assignee = User::factory()->create();
+    $entry = ScheduleEntry::query()->create([
+        'owner_id' => $owner->id,
+        'assignee_id' => $assignee->id,
+        'scheduled_date' => '2026-07-20',
+        'task' => 'Shared team task',
+        'priority' => 'medium',
+        'status' => 'scheduled',
+    ]);
+    $headers = authHeaders($assignee);
+
+    $this->withHeaders($headers)->getJson('/api/v1/schedules')->assertForbidden();
+    $this->withHeaders($headers)->getJson("/api/v1/schedules/{$entry->id}")->assertForbidden();
+    $this->withHeaders($headers)
+        ->patchJson("/api/v1/schedules/{$entry->id}", ['status' => 'completed'])
+        ->assertForbidden();
+    $this->withHeaders($headers)->deleteJson("/api/v1/schedules/{$entry->id}")->assertForbidden();
+
+    expect($entry->refresh()->status)->toBe('scheduled');
+});
+
 it('summarizes upcoming completed and overdue schedules', function (): void {
     CarbonImmutable::setTestNow('2026-07-15 12:00:00');
-    $user = User::factory()->create();
+    $user = User::factory()->admin()->create();
 
     foreach ([
         ['2026-07-14', '09:00', 'Past due', 'scheduled'],
@@ -131,7 +145,7 @@ it('summarizes upcoming completed and overdue schedules', function (): void {
 });
 
 it('imports and exports excel-compatible csv schedules', function (): void {
-    $user = User::factory()->create();
+    $user = User::factory()->admin()->create();
     $assignee = User::factory()->create(['email' => 'teammate@example.com']);
     $headers = authHeaders($user);
     $csv = implode("\n", [
@@ -162,7 +176,7 @@ it('imports and exports excel-compatible csv schedules', function (): void {
 });
 
 it('validates schedule times and workflow values', function (): void {
-    $this->withHeaders(authHeaders())
+    $this->withHeaders(adminHeaders())
         ->postJson('/api/v1/schedules', [
             'scheduled_date' => '2026-07-20',
             'start_time' => '17:00',

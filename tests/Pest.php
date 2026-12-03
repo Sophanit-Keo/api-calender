@@ -58,3 +58,8 @@ function authHeaders(?User $user = null): array
         'Authorization' => 'Bearer '.$user->createApiToken('test'),
     ];
 }
+
+function adminHeaders(): array
+{
+    return authHeaders(User::factory()->admin()->create());
+}
