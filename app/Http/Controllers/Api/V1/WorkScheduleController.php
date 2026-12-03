@@ -29,6 +29,7 @@ class WorkScheduleController extends Controller
 
     public function updateSettings(Request $request): JsonResponse
     {
+        $userId = $this->targetUserId($request);
         $validated = $request->validate([
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'system_type' => ['sometimes', 'integer', 'in:2,3'],
@@ -43,7 +44,7 @@ class WorkScheduleController extends Controller
         ]);
 
         return response()->json([
-            'data' => $this->workSchedule->updateSettings($this->targetUserId($request), $validated),
+            'data' => $this->workSchedule->updateSettings($userId, $validated),
         ]);
     }
 
@@ -56,6 +57,7 @@ class WorkScheduleController extends Controller
 
     public function updateCycle(Request $request, string $cycle_start_date): JsonResponse
     {
+        $userId = $this->targetUserId($request);
         $validated = $request->validate([
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'assignments' => ['required', 'array', 'min:1', 'max:31'],
@@ -63,12 +65,13 @@ class WorkScheduleController extends Controller
         ]);
 
         return response()->json([
-            'data' => $this->workSchedule->saveCycle($this->targetUserId($request), $cycle_start_date, $validated['assignments']),
+            'data' => $this->workSchedule->saveCycle($userId, $cycle_start_date, $validated['assignments']),
         ]);
     }
 
     public function days(Request $request): JsonResponse
     {
+        $userId = $this->targetUserId($request);
         $validated = $request->validate([
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'from' => ['required', 'date_format:Y-m-d'],
@@ -76,7 +79,7 @@ class WorkScheduleController extends Controller
         ]);
 
         return response()->json([
-            'data' => $this->workSchedule->materializeDays($this->targetUserId($request), $validated['from'], $validated['to']),
+            'data' => $this->workSchedule->materializeDays($userId, $validated['from'], $validated['to']),
         ]);
     }
 
@@ -276,8 +279,24 @@ class WorkScheduleController extends Controller
         return response()->json(['data' => ['imported' => $imported, 'errors' => $errors]], Response::HTTP_CREATED);
     }
 
+    /**
+     * Whose work schedule to read or change: the signed-in user's own, or, for dashboard admins
+     * only, the user named by user_id. Checked before validation, so people who are not admins
+     * get 403 for any other user_id and cannot probe which accounts exist.
+     */
     private function targetUserId(Request $request): int
     {
-        return (int) ($request->input('user_id') ?? $request->user()->id);
+        $user = $request->user();
+        $requested = $request->input('user_id');
+
+        if ($requested === null || (int) $requested === $user->id) {
+            return $user->id;
+        }
+
+        abort_unless($user->isAdmin(), Response::HTTP_FORBIDDEN, "Only dashboard admins can see or change someone else's work schedule.");
+
+        $request->validate(['user_id' => ['integer', 'exists:users,id']]);
+
+        return (int) $requested;
     }
 }

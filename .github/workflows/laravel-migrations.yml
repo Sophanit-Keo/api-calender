@@ -60,7 +60,8 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          # composer.lock needs PHP 8.4.1 or newer (its Symfony 8 packages); 8.3 cannot install it.
+          php-version: '8.4'
           extensions: bcmath, ctype, curl, dom, fileinfo, mbstring, openssl, pdo, pdo_mysql, tokenizer, xml
           coverage: none
 

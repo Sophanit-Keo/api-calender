@@ -82,6 +82,15 @@ class User extends Authenticatable
     }
 
     /**
+     * Whether this account can use the schedule board and team roster on the web dashboard.
+     * Only `php artisan user:admin` sets it; signing up never does.
+     */
+    public function isAdmin(): bool
+    {
+        return (bool) $this->is_admin;
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -91,6 +100,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_admin' => 'boolean',
         ];
     }
 }
